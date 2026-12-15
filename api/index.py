@@ -9,13 +9,12 @@ if ROOT_DIR not in sys.path:
 try:
     from cloud_api.app.main import app  # noqa: E402, F401
 except Exception:
-    _err = traceback.format_exc().encode("utf-8")
+    from fastapi import FastAPI
+    from fastapi.responses import PlainTextResponse
 
-    async def app(scope, receive, send):
-        if scope["type"] == "http":
-            await send({
-                "type": "http.response.start",
-                "status": 500,
-                "headers": [(b"content-type", b"text/plain; charset=utf-8")],
-            })
-            await send({"type": "http.response.body", "body": _err})
+    _err = traceback.format_exc()
+    app = FastAPI()
+
+    @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+    def _startup_error(path: str = ""):
+        return PlainTextResponse(_err, status_code=500)

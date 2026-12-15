@@ -1,0 +1,13 @@
+desktop_app/
+edge_agent/
+*.msi
+*.pdf
+*.sql
+*.txt
+try_pdf*.py
+extract_pdf.py
+docker-compose.yml
+VERCEL_DEPLOY.md
+README.md
+.env
+.env.example

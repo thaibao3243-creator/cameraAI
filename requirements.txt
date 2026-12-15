@@ -1,13 +1,9 @@
 fastapi
-uvicorn
-sqlalchemy
-asyncpg
 pydantic-settings
 python-multipart
 google-generativeai
 openai
 redis
-motor
 httpx
 python-dotenv
 supabase
