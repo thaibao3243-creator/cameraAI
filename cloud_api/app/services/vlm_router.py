@@ -4,7 +4,7 @@ import re
 import time
 from typing import Optional, Tuple
 
-import google.generativeai as genai
+import httpx
 from openai import AsyncOpenAI
 
 from ..config import settings
@@ -38,7 +38,6 @@ JSON_SCHEMA_HINT = (
 
 class VLMRouter:
     def __init__(self):
-        genai.configure(api_key=settings.GOOGLE_API_KEY)
         self.openrouter_client = AsyncOpenAI(
             api_key=settings.OPENROUTER_API_KEY,
             base_url="https://openrouter.ai/api/v1",
@@ -48,6 +47,42 @@ class VLMRouter:
             base_url="https://api.groq.com/openai/v1",
         )
 
+    async def _analyze_gemini_rest(
+        self, model_name: str, image_data: bytes, prompt: str
+    ) -> VLMAnalysisOutput:
+        if not settings.GOOGLE_API_KEY:
+            raise ValueError("GOOGLE_API_KEY is not configured")
+        b64_img = base64.b64encode(image_data).decode("utf-8")
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={settings.GOOGLE_API_KEY}"
+        )
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}},
+                        {"text": prompt},
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.1,
+            },
+        }
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(url, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        text = (
+            data.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+        )
+        return self._parse_json(text)
+
     async def analyze(
         self, image_data: bytes, prompt: str, api_key: str = None
     ) -> Tuple[Optional[VLMAnalysisOutput], Optional[str], int]:
@@ -55,23 +90,10 @@ class VLMRouter:
         start_time = time.time()
         full_prompt = prompt + JSON_SCHEMA_HINT
 
-        # Tầng 1: Google Gemini API
+        # Tầng 1: Google Gemini API (REST)
         for model_name in GEMINI_MODELS:
             try:
-                model = genai.GenerativeModel(
-                    model_name,
-                    generation_config={
-                        "response_mime_type": "application/json",
-                        "temperature": 0.1,
-                    },
-                )
-                response = await model.generate_content_async(
-                    [
-                        {"mime_type": "image/jpeg", "data": image_data},
-                        full_prompt,
-                    ]
-                )
-                parsed = self._parse_json(response.text)
+                parsed = await self._analyze_gemini_rest(model_name, image_data, full_prompt)
                 latency_ms = int((time.time() - start_time) * 1000)
                 return parsed, model_name, latency_ms
             except Exception as e:

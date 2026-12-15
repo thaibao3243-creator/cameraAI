@@ -1,11 +1,10 @@
 fastapi
 pydantic-settings
 python-multipart
-google-generativeai
 openai
 redis
 httpx
 python-dotenv
 supabase
-opencv-python-headless
 numpy
+Pillow
