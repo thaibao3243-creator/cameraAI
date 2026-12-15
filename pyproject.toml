@@ -1,0 +1,7 @@
+[project]
+name = "smart-cam-ai"
+version = "1.0.0"
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "cloud_api.app.main:app"
