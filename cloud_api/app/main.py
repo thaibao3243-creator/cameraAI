@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -22,7 +22,11 @@ app.add_middleware(
 
 # Mount thư mục static để phục vụ giao diện Dashboard và ảnh bằng chứng
 static_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../static"))
-os.makedirs(static_dir, exist_ok=True)
+if not os.path.exists(static_dir):
+    try:
+        os.makedirs(static_dir, exist_ok=True)
+    except OSError:
+        pass
 
 
 @app.get("/static/dashboard.html")
@@ -50,6 +54,17 @@ def serve_mobile_app():
         os.path.join(static_dir, "app.html"),
         headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
     )
+
+
+@app.get("/static/events/{date_str}/{file_name}")
+def serve_event_image(date_str: str, file_name: str):
+    safe_date = os.path.basename(date_str)
+    safe_file = os.path.basename(file_name)
+    for base in (os.path.join(static_dir, "events"), "/tmp/events"):
+        candidate = os.path.join(base, safe_date, safe_file)
+        if os.path.isfile(candidate):
+            return FileResponse(candidate)
+    raise HTTPException(status_code=404, detail="Event image not found")
 
 
 app.mount("/static", StaticFiles(directory=static_dir), name="static")

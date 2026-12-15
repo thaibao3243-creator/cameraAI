@@ -3,8 +3,26 @@ import shutil
 from datetime import datetime, timedelta
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-UPLOAD_DIR = os.path.join(BASE_DIR, "static", "events")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+DEFAULT_UPLOAD_DIR = os.path.join(BASE_DIR, "static", "events")
+TMP_UPLOAD_DIR = "/tmp/events"
+
+
+def _resolve_upload_dir() -> str:
+    if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        try:
+            os.makedirs(TMP_UPLOAD_DIR, exist_ok=True)
+            return TMP_UPLOAD_DIR
+        except OSError:
+            return TMP_UPLOAD_DIR
+    try:
+        os.makedirs(DEFAULT_UPLOAD_DIR, exist_ok=True)
+        return DEFAULT_UPLOAD_DIR
+    except OSError:
+        os.makedirs(TMP_UPLOAD_DIR, exist_ok=True)
+        return TMP_UPLOAD_DIR
+
+
+UPLOAD_DIR = _resolve_upload_dir()
 
 
 class StorageService:
