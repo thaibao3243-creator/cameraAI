@@ -8,7 +8,8 @@
   ],
   "functions": {
     "api/index.py": {
-      "includeFiles": "cloud_api/**"
+      "includeFiles": "cloud_api/**",
+      "maxDuration": 60
     }
   }
 }
