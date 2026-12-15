@@ -1,0 +1,8 @@
+{
+  "name": "Smart-Cam AI Monitor",
+  "short_name": "SmartCam",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0284c7"
+}

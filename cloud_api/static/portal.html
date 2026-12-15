@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart-Cam AI — Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+      --surface-0: #09090b;
+      --surface-1: #111114;
+      --surface-2: #18181c;
+      --hairline: rgba(255, 255, 255, 0.08);
+      --hairline-hover: rgba(255, 255, 255, 0.16);
+      --highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+    }
+
+    * {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      background-color: var(--surface-0);
+      background-image:
+        radial-gradient(900px 500px at 15% -10%, rgba(56, 189, 248, 0.07), transparent 60%),
+        radial-gradient(700px 450px at 85% -5%, rgba(99, 102, 241, 0.06), transparent 60%);
+      color: #f4f4f5;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .apple-card {
+      background: linear-gradient(180deg, rgba(24, 24, 28, 0.88) 0%, rgba(17, 17, 20, 0.94) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow: var(--highlight), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+      border-radius: 20px;
+      transition: border-color 200ms var(--ease-out-quart), transform 200ms var(--ease-out-expo);
+    }
+
+    .apple-card-interactive:hover {
+      border-color: var(--hairline-hover);
+    }
+
+    .frosted-bar {
+      background: rgba(17, 17, 20, 0.76);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .sidebar-surface {
+      background: rgba(14, 14, 17, 0.92);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-right: 1px solid var(--hairline);
+      transition: width 260ms var(--ease-out-expo), transform 260ms var(--ease-out-expo);
+    }
+
+    /* Tactile feedback (Emil Kowalski rule: active scale 0.97 + ease-out) */
+    .tactile {
+      transition: transform 150ms var(--ease-out-expo), background-color 180ms var(--ease-out-quart), border-color 180ms var(--ease-out-quart), color 180ms var(--ease-out-quart), opacity 180ms var(--ease-out-quart);
+      will-change: transform;
+    }
+    .tactile:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* Segmented Control with sliding pill */
+    .segmented {
+      position: relative;
+      display: inline-grid;
+      background: rgba(9, 9, 11, 0.75);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 3px;
+    }
+    .segmented-pill {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.35);
+      transition: transform 260ms var(--ease-out-expo), width 260ms var(--ease-out-expo);
+      pointer-events: none;
+    }
+
+    /* Entrance animations: always ease-out, subtle scale */
+    @keyframes enterUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-enter {
+      animation: enterUp 280ms var(--ease-out-expo) both;
+    }
+
+    /* Sonner-style Toast */
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    @keyframes toastOut {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+      }
+    }
+    .toast-item {
+      background: rgba(24, 24, 28, 0.92);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7), var(--highlight);
+      animation: toastIn 260ms var(--ease-out-expo) both;
+    }
+    .toast-item.leaving {
+      animation: toastOut 180ms var(--ease-out-quart) forwards;
+    }
+
+    /* Modal / Sheet */
+    .modal-backdrop {
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 200ms var(--ease-out-quart);
+    }
+    .modal-panel {
+      transition: transform 240ms var(--ease-out-expo), opacity 200ms var(--ease-out-quart);
+    }
+    .modal-closed .modal-backdrop { opacity: 0; pointer-events: none; }
+    .modal-closed .modal-panel { opacity: 0; transform: scale(0.96) translateY(8px); }
+    .modal-open .modal-backdrop { opacity: 1; pointer-events: auto; }
+    .modal-open .modal-panel { opacity: 1; transform: scale(1) translateY(0); }
+
+    /* Input focus ring Apple style */
+    .apple-input {
+      background: rgba(9, 9, 11, 0.7);
+      border: 1px solid var(--hairline);
+      transition: border-color 180ms var(--ease-out-quart), box-shadow 180ms var(--ease-out-quart);
+    }
+    .apple-input:focus {
+      outline: none;
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    /* Desktop Collapsible Sidebar States */
+    @media (min-width: 1024px) {
+      #portalSidebar {
+        width: 236px;
+      }
+      body.sidebar-collapsed #portalSidebar {
+        width: 74px;
+      }
+      body.sidebar-collapsed .sidebar-label,
+      body.sidebar-collapsed .sidebar-brand-text,
+      body.sidebar-collapsed .sidebar-footer-details {
+        display: none;
+      }
+      body.sidebar-collapsed .sidebar-nav-btn {
+        justify-content: center;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+      }
+      body.sidebar-collapsed .sidebar-header-row {
+        justify-content: center;
+      }
+      body.sidebar-collapsed .sidebar-footer-card {
+        padding: 0.625rem;
+        align-items: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- AUTH SCREEN (Minimalist & Clean) -->
+  <section id="authSection" class="min-h-screen flex flex-col justify-between px-4 py-6 animate-enter">
+    <!-- Minimal Auth Header -->
+    <header class="max-w-5xl w-full mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <span class="text-sm font-semibold tracking-tight text-white">Smart-Cam AI</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="/dashboard" class="tactile px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-zinc-300">
+          Dashboard
+        </a>
+        <a href="/app" class="tactile px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/20 text-xs font-medium text-sky-300">
+          Mobile App
+        </a>
+      </div>
+    </header>
+
+    <!-- Centered Auth Card -->
+    <div class="w-full max-w-[400px] mx-auto my-8 space-y-6">
+      <div class="apple-card p-7 space-y-6">
+        <div class="text-center space-y-1.5">
+          <h1 class="text-xl font-semibold tracking-tight text-white">Smart-Cam Portal</h1>
+          <p class="text-xs text-zinc-400">Đăng nhập để nạp tiền SePay, nâng cấp Tier & lấy API Key</p>
+        </div>
+
+        <!-- iOS Segmented Control -->
+        <div class="segmented w-full grid-cols-2" id="authSegmented">
+          <div class="segmented-pill" id="authPill" style="width: calc(50% - 3px); transform: translateX(0);"></div>
+          <button type="button" onclick="setAuthMode('login')" id="modeLoginBtn" class="relative z-10 py-2 text-xs font-medium text-white transition-colors">
+            Đăng nhập
+          </button>
+          <button type="button" onclick="setAuthMode('register')" id="modeRegBtn" class="relative z-10 py-2 text-xs font-medium text-zinc-400 transition-colors">
+            Đăng ký mới
+          </button>
+        </div>
+
+        <form onsubmit="event.preventDefault(); submitAuth();" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">Email</label>
+            <input type="email" id="authEmail" required placeholder="name@example.com" class="apple-input w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder-zinc-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">Mật khẩu</label>
+            <input type="password" id="authPassword" required minlength="6" placeholder="Tối thiểu 6 ký tự" class="apple-input w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder-zinc-500" />
+          </div>
+          <button type="submit" id="authSubmitBtn" class="tactile w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-sm shadow-lg shadow-sky-500/20">
+            Đăng nhập
+          </button>
+        </form>
+
+        <div class="relative flex items-center py-0.5">
+          <div class="flex-grow border-t border-white/[0.08]"></div>
+          <span class="mx-3 text-[11px] text-zinc-500">hoặc tiếp tục với</span>
+          <div class="flex-grow border-t border-white/[0.08]"></div>
+        </div>
+
+        <button type="button" onclick="loginWithGoogle()" class="tactile w-full py-2.5 rounded-xl bg-white hover:bg-zinc-100 text-zinc-950 text-sm font-medium flex items-center justify-center gap-2.5 shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span>Đăng nhập bằng Google</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Subtle 3-Step Footer Preview -->
+    <div class="max-w-4xl w-full mx-auto grid grid-cols-1 md:grid-cols-3 gap-3 pb-2">
+      <div class="apple-card p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-sky-400">01 • Tài khoản</div>
+        <div class="text-xs font-medium text-white">Free 200 lượt AI/ngày</div>
+        <p class="text-[11px] text-zinc-500">Tạo API Key khởi tạo ngay khi đăng ký.</p>
+      </div>
+      <div class="apple-card p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-emerald-400">02 • SePay VietQR</div>
+        <div class="text-xs font-medium text-white">Cộng số dư tự động</div>
+        <p class="text-[11px] text-zinc-500">Nâng cấp gói Pro / Enterprise tức thì.</p>
+      </div>
+      <div class="apple-card p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-indigo-400">03 • Client 24/7</div>
+        <div class="text-xs font-medium text-white">Web Dashboard & Mobile PWA</div>
+        <p class="text-[11px] text-zinc-500">Dán API Key để giám sát camera mọi nơi.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATED WORKSPACE WITH SIDEBAR -->
+  <main id="portalContent" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="mobileSidebarBackdrop" onclick="closeMobileSidebar()" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden lg:hidden"></div>
+
+    <!-- Left Sidebar (Desktop: 236px collapsible to 74px, Mobile: slide-over drawer) -->
+    <aside id="portalSidebar" class="sidebar-surface fixed lg:sticky top-0 left-0 z-50 h-screen w-[236px] flex flex-col justify-between -translate-x-full lg:translate-x-0 shrink-0">
+      <div class="p-3.5 space-y-5">
+        <!-- Brand & Collapse Toggle -->
+        <div class="sidebar-header-row flex items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+              <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div class="sidebar-brand-text min-w-0">
+              <div class="text-[13px] font-semibold tracking-tight text-white truncate">Smart-Cam AI</div>
+              <div class="text-[10px] text-zinc-500 truncate">Portal Workspace</div>
+            </div>
+          </div>
+          <!-- Desktop Collapse Button -->
+          <button type="button" onclick="toggleSidebarCollapse()" title="Thu gọn / Mở rộng" class="hidden lg:flex tactile w-7 h-7 rounded-lg items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.07]">
+            <svg id="collapseIcon" class="w-4 h-4 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+            </svg>
+          </button>
+          <!-- Mobile Close Button -->
+          <button type="button" onclick="closeMobileSidebar()" class="lg:hidden tactile w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.07]">
+            ✕
+          </button>
+        </div>
+
+        <!-- Navigation Items -->
+        <nav class="space-y-1" aria-label="Portal Navigation">
+          <button type="button" onclick="switchPortalTab('billing', 0)" id="ptab-billing" class="sidebar-nav-btn tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium bg-white/[0.09] text-white border border-white/[0.08]">
+            <svg class="w-4 h-4 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+            </svg>
+            <span class="sidebar-label truncate">Nạp tiền & Gói Tier</span>
+          </button>
+
+          <button type="button" onclick="switchPortalTab('keys', 1)" id="ptab-keys" class="sidebar-nav-btn tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent">
+            <svg class="w-4 h-4 shrink-0 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <span class="sidebar-label truncate">API Keys & Client</span>
+          </button>
+
+          <button type="button" onclick="switchPortalTab('history', 2)" id="ptab-history" class="sidebar-nav-btn tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent">
+            <svg class="w-4 h-4 shrink-0 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span class="sidebar-label truncate">Lịch sử Giao dịch</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Compact Account / Wallet Summary Card in Sidebar Footer -->
+      <div class="p-3.5 border-t border-white/[0.06] space-y-2.5">
+        <div class="sidebar-footer-card rounded-2xl bg-white/[0.04] border border-white/[0.07] p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-7 h-7 rounded-full bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-[11px] font-semibold text-sky-300 shrink-0">
+              AI
+            </div>
+            <div class="sidebar-footer-details flex-1 min-w-0">
+              <div id="userEmailText" class="text-[11px] font-medium text-zinc-200 truncate">-</div>
+            </div>
+            <span id="userTierBadge" class="sidebar-footer-details px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-sky-500/15 text-sky-300 border border-sky-400/25 shrink-0">FREE</span>
+          </div>
+          <div class="sidebar-footer-details pt-1 border-t border-white/[0.06] flex items-baseline justify-between">
+            <span class="text-[10px] text-zinc-500">Số dư ví</span>
+            <span id="walletBalanceText" class="text-sm font-semibold text-emerald-400 tabular-nums">0 đ</span>
+          </div>
+        </div>
+
+        <button id="logoutBtn" onclick="askLogout()" class="hidden sidebar-nav-btn tactile w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/20 text-xs font-medium text-rose-300">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span class="sidebar-label">Đăng xuất</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Compact Top Header (Mobile Drawer Trigger + Section Title + Quick Client Links) -->
+      <header class="sticky top-0 z-30 frosted-bar px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" onclick="openMobileSidebar()" class="lg:hidden tactile w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] flex items-center justify-center text-zinc-200 shrink-0" aria-label="Mở menu">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h2 id="workspaceTitle" class="text-sm sm:text-[15px] font-semibold tracking-tight text-white truncate">Nạp tiền & Gói Tier</h2>
+            <p id="workspaceSubtitle" class="text-[11px] text-zinc-400 truncate hidden sm:block">Chuyển khoản VietQR SePay tự động & nâng cấp hạn mức API</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="/dashboard" class="tactile px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-xs font-medium text-zinc-200">
+            Web Dashboard
+          </a>
+          <a href="/app" class="tactile px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/25 text-xs font-medium text-sky-300">
+            Mobile App
+          </a>
+        </div>
+      </header>
+
+      <!-- Workspace Content -->
+      <div class="flex-1 p-4 sm:p-6 lg:p-8 max-w-5xl w-full mx-auto space-y-6">
+        <!-- New Key Banner -->
+        <section id="newKeyBanner" class="hidden apple-card border-emerald-500/35 bg-emerald-950/25 p-4 flex flex-wrap items-center justify-between gap-4 animate-enter">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              API Key mới vừa được tạo (chỉ hiển thị 1 lần duy nhất)
+            </div>
+            <code id="newKeyValue" class="block text-xs sm:text-sm font-mono text-white select-all bg-black/40 px-3 py-1.5 rounded-lg border border-white/10 overflow-x-auto"></code>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="copyTextWithFeedback(lastCreatedKey, this)" class="tactile px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold">
+              Copy Key
+            </button>
+            <button onclick="openDashboardWithNewKey()" class="tactile px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-medium text-white">
+              Mở trên Dashboard →
+            </button>
+          </div>
+        </section>
+
+        <!-- PANEL 1: NẠP TIỀN & GÓI TIER -->
+        <section id="panel-billing" class="space-y-6 animate-enter">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Deposit Card -->
+            <div class="apple-card p-6 space-y-4">
+              <div>
+                <h3 class="text-base font-semibold tracking-tight text-white">Nạp tiền qua SePay</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Chuyển khoản VietQR — tự động cộng số dư</p>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="setDepositAmount(50000)" class="tactile py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium tabular-nums">50.000 đ</button>
+                <button onclick="setDepositAmount(100000)" class="tactile py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium tabular-nums">100.000 đ</button>
+                <button onclick="setDepositAmount(200000)" class="tactile py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium tabular-nums">200.000 đ</button>
+                <button onclick="setDepositAmount(500000)" class="tactile py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium tabular-nums">500.000 đ</button>
+              </div>
+              <div class="flex gap-2 pt-1">
+                <input type="number" id="depositAmountInput" value="100000" min="10000" step="10000" class="apple-input flex-1 px-3.5 py-2.5 rounded-xl text-sm text-white tabular-nums" />
+                <button onclick="createDeposit()" id="createQrBtn" class="tactile px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold whitespace-nowrap">
+                  Tạo QR
+                </button>
+              </div>
+            </div>
+
+            <!-- Tier Cards -->
+            <div class="lg:col-span-2 apple-card p-6 space-y-4">
+              <div>
+                <h3 class="text-base font-semibold tracking-tight text-white">Chọn gói Tier (Hạn mức API Key)</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Hạn mức được áp dụng tức thì cho toàn bộ API Key của bạn</p>
+              </div>
+              <div id="tiersGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 2: API KEYS & CLIENT -->
+        <section id="panel-keys" class="hidden space-y-6 animate-enter">
+          <!-- Client & Quick Create Strip -->
+          <div class="apple-card p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold tracking-tight text-white">Kết nối Client & Thiết bị</h3>
+              <p class="text-xs text-zinc-400">Dán API Key vào Web Dashboard hoặc Mobile App để xem camera & cấu hình ROI</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <a href="/dashboard" class="tactile px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white">
+                Mở Web Dashboard
+              </a>
+              <a href="/app" class="tactile px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-sky-300">
+                Mở Mobile App
+              </a>
+              <button onclick="createApiKey()" class="tactile px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-semibold">
+                + Tạo API Key mới
+              </button>
+            </div>
+          </div>
+
+          <!-- API Keys List & Daily Quota -->
+          <div class="apple-card p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-semibold tracking-tight text-white">Danh sách API Key</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Theo dõi hạn mức sử dụng trong ngày (tính bằng Redis tốc độ cao)</p>
+              </div>
+            </div>
+            <div id="apiKeysList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+          </div>
+        </section>
+
+        <!-- PANEL 3: LỊCH SỬ GIAO DỊCH -->
+        <section id="panel-history" class="hidden apple-card p-6 space-y-4 animate-enter">
+          <div>
+            <h3 class="text-base font-semibold tracking-tight text-white">Lịch sử Giao dịch</h3>
+            <p class="text-xs text-zinc-400 mt-0.5">20 giao dịch nạp tiền và đăng ký gói gần nhất</p>
+          </div>
+          <div id="transactionsList" class="space-y-2.5"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Payment QR Sheet Modal -->
+  <div id="qrModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-closed pointer-events-none">
+    <div class="modal-backdrop absolute inset-0" onclick="closeQrModal()"></div>
+    <div class="modal-panel apple-card relative z-10 w-full max-w-sm p-6 text-center space-y-4">
+      <div class="flex items-center justify-between">
+        <h4 class="text-base font-semibold text-white">Quét mã VietQR SePay</h4>
+        <button onclick="closeQrModal()" class="tactile w-7 h-7 rounded-full bg-white/10 hover:bg-white/15 text-xs text-zinc-300">✕</button>
+      </div>
+      <div class="bg-white rounded-2xl p-3 inline-block mx-auto shadow-xl">
+        <img id="vietqrImg" src="" alt="VietQR SePay" class="w-48 h-48 object-contain" />
+      </div>
+      <div class="bg-black/40 border border-white/10 rounded-xl p-3 flex items-center justify-between gap-2">
+        <div class="text-left">
+          <div class="text-[11px] text-zinc-400">Nội dung chuyển khoản</div>
+          <code id="depositRefText" class="text-sm font-mono font-semibold text-sky-400"></code>
+        </div>
+        <button onclick="copyTextWithFeedback(document.getElementById('depositRefText').textContent, this)" class="tactile px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium">
+          Copy
+        </button>
+      </div>
+      <div id="depositPollText" class="text-xs text-amber-300 flex items-center justify-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span>Đang chờ SePay xác nhận tự động...</span>
+      </div>
+      <button onclick="simulateSePay()" class="tactile w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-semibold">
+        Giả lập SePay Webhook (Test Localhost)
+      </button>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (Replaces browser confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-closed pointer-events-none">
+    <div class="modal-backdrop absolute inset-0" onclick="resolveConfirm(false)"></div>
+    <div class="modal-panel apple-card relative z-10 w-full max-w-sm p-6 space-y-4">
+      <h4 id="confirmTitle" class="text-base font-semibold text-white">Xác nhận</h4>
+      <p id="confirmMessage" class="text-xs text-zinc-400 leading-relaxed"></p>
+      <div class="flex gap-2.5 pt-1">
+        <button onclick="resolveConfirm(false)" class="tactile flex-1 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-zinc-200">Hủy</button>
+        <button onclick="resolveConfirm(true)" class="tactile flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-xs font-semibold text-white">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sonner-style Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <script>
+    const ORIGIN = window.location.origin.startsWith("http") ? window.location.origin : "http://localhost:8000";
+    const API_BASE = `${ORIGIN}/api/v1/portal`;
+
+    const TAB_META = {
+      billing: {
+        title: "Nạp tiền & Gói Tier",
+        subtitle: "Chuyển khoản VietQR SePay tự động & nâng cấp hạn mức API",
+      },
+      keys: {
+        title: "API Keys & Client",
+        subtitle: "Tạo/thu hồi API Key, theo dõi Daily Quota & mở Dashboard / Mobile App",
+      },
+      history: {
+        title: "Lịch sử Giao dịch",
+        subtitle: "20 giao dịch nạp tiền và đăng ký gói gần nhất",
+      },
+    };
+
+    let authMode = "login";
+    let bearerToken = localStorage.getItem("smartcam_portal_token") || "";
+    let pendingTxId = "";
+    let depositPollTimer = null;
+    let lastCreatedKey = "";
+    let currentDisplayedBalance = 0;
+    let confirmResolver = null;
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const handledGoogle = await handleGoogleOAuthCallback();
+      if (!handledGoogle && bearerToken) {
+        await loadProfile();
+      }
+    });
+
+    // ===== Sidebar Controls =====
+    function toggleSidebarCollapse() {
+      const collapsed = document.body.classList.toggle("sidebar-collapsed");
+      const icon = document.getElementById("collapseIcon");
+      if (icon) {
+        icon.style.transform = collapsed ? "rotate(180deg)" : "rotate(0deg)";
+      }
+    }
+
+    function openMobileSidebar() {
+      const sidebar = document.getElementById("portalSidebar");
+      const backdrop = document.getElementById("mobileSidebarBackdrop");
+      sidebar.classList.remove("-translate-x-full");
+      backdrop.classList.remove("hidden");
+    }
+
+    function closeMobileSidebar() {
+      const sidebar = document.getElementById("portalSidebar");
+      const backdrop = document.getElementById("mobileSidebarBackdrop");
+      sidebar.classList.add("-translate-x-full");
+      backdrop.classList.add("hidden");
+    }
+
+    // ===== Sonner-style Toast =====
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const iconMap = {
+        success: '<span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs">✓</span>',
+        error: '<span class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-xs">!</span>',
+        info: '<span class="w-5 h-5 rounded-full bg-sky-500/20 text-sky-400 flex items-center justify-center text-xs">i</span>',
+      };
+      toast.className = "toast-item pointer-events-auto rounded-2xl px-4 py-3 flex items-center gap-3 text-xs text-zinc-100";
+      toast.innerHTML = `${iconMap[type] || iconMap.info}<span class="flex-1 leading-snug">${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add("leaving");
+        setTimeout(() => toast.remove(), 200);
+      }, 3200);
+    }
+
+    // ===== Custom Confirm Modal =====
+    function showConfirm(title, message) {
+      document.getElementById("confirmTitle").textContent = title;
+      document.getElementById("confirmMessage").textContent = message;
+      const modal = document.getElementById("confirmModal");
+      modal.classList.remove("modal-closed", "pointer-events-none");
+      modal.classList.add("modal-open");
+      return new Promise((resolve) => {
+        confirmResolver = resolve;
+      });
+    }
+
+    function resolveConfirm(val) {
+      const modal = document.getElementById("confirmModal");
+      modal.classList.remove("modal-open");
+      modal.classList.add("modal-closed", "pointer-events-none");
+      if (confirmResolver) {
+        confirmResolver(val);
+        confirmResolver = null;
+      }
+    }
+
+    // ===== Segmented Pill Helper =====
+    function positionPill(groupId, pillId, activeBtn) {
+      const pill = document.getElementById(pillId);
+      if (!pill || !activeBtn) return;
+      pill.style.width = `${activeBtn.offsetWidth}px`;
+      pill.style.transform = `translateX(${activeBtn.offsetLeft - 3}px)`;
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const pill = document.getElementById("authPill");
+      const loginBtn = document.getElementById("modeLoginBtn");
+      const regBtn = document.getElementById("modeRegBtn");
+      if (mode === "login") {
+        pill.style.transform = "translateX(0)";
+        loginBtn.className = "relative z-10 py-2 text-xs font-medium text-white transition-colors";
+        regBtn.className = "relative z-10 py-2 text-xs font-medium text-zinc-400 transition-colors";
+        document.getElementById("authSubmitBtn").textContent = "Đăng nhập";
+      } else {
+        pill.style.transform = "translateX(100%)";
+        loginBtn.className = "relative z-10 py-2 text-xs font-medium text-zinc-400 transition-colors";
+        regBtn.className = "relative z-10 py-2 text-xs font-medium text-white transition-colors";
+        document.getElementById("authSubmitBtn").textContent = "Tạo tài khoản & Nhận API Key";
+      }
+    }
+
+    function switchPortalTab(tabName, idx) {
+      ["billing", "keys", "history"].forEach((t) => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tabName);
+        const btn = document.getElementById(`ptab-${t}`);
+        btn.className = t === tabName
+          ? "sidebar-nav-btn tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium bg-white/[0.09] text-white border border-white/[0.08]"
+          : "sidebar-nav-btn tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent";
+      });
+      const meta = TAB_META[tabName] || TAB_META.billing;
+      document.getElementById("workspaceTitle").textContent = meta.title;
+      document.getElementById("workspaceSubtitle").textContent = meta.subtitle;
+      closeMobileSidebar();
+    }
+
+    // ===== API Helpers =====
+    async function portalFetch(path, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      if (bearerToken) headers["Authorization"] = `Bearer ${bearerToken}`;
+      const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function submitAuth() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const btn = document.getElementById("authSubmitBtn");
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Đang xử lý...";
+
+      try {
+        const res = await portalFetch(authMode === "login" ? "/login" : "/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        bearerToken = res.access_token;
+        localStorage.setItem("smartcam_portal_token", bearerToken);
+        if (res.initial_api_key) showNewKey(res.initial_api_key);
+        showToast(authMode === "login" ? "Đăng nhập thành công" : "Tạo tài khoản thành công", "success");
+        await loadProfile();
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function loginWithGoogle() {
+      try {
+        const cfg = await fetch(`${API_BASE}/config`).then((r) => r.json());
+        const redirectTo = encodeURIComponent(`${ORIGIN}/portal`);
+        window.location.href = `${cfg.supabase_url}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+      } catch (err) {
+        showToast("Không thể mở Google Login: " + err.message, "error");
+      }
+    }
+
+    async function handleGoogleOAuthCallback() {
+      const hash = window.location.hash;
+      if (!hash || !hash.includes("access_token=")) return false;
+      const sbToken = new URLSearchParams(hash.substring(1)).get("access_token");
+      if (!sbToken) return false;
+      history.replaceState(null, "", window.location.pathname);
+
+      try {
+        const res = await portalFetch("/google-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ supabase_access_token: sbToken }),
+        });
+        bearerToken = res.access_token;
+        localStorage.setItem("smartcam_portal_token", bearerToken);
+        if (res.initial_api_key) showNewKey(res.initial_api_key);
+        showToast(`Đã đăng nhập Google (${res.user.email})`, "success");
+        await loadProfile();
+        return true;
+      } catch (err) {
+        showToast("Đăng nhập Google thất bại: " + err.message, "error");
+        return false;
+      }
+    }
+
+    async function askLogout() {
+      const ok = await showConfirm("Đăng xuất", "Bạn có chắc muốn đăng xuất khỏi Smart-Cam Portal?");
+      if (ok) logout();
+    }
+
+    function logout() {
+      bearerToken = "";
+      localStorage.removeItem("smartcam_portal_token");
+      closeMobileSidebar();
+      document.getElementById("authSection").classList.remove("hidden");
+      document.getElementById("portalContent").classList.add("hidden");
+      document.getElementById("logoutBtn").classList.add("hidden");
+    }
+
+    function showNewKey(key) {
+      lastCreatedKey = key;
+      document.getElementById("newKeyValue").textContent = key;
+      document.getElementById("newKeyBanner").classList.remove("hidden");
+    }
+
+    function copyTextWithFeedback(text, btnEl) {
+      navigator.clipboard.writeText(text);
+      showToast("Đã copy vào bộ nhớ tạm", "success");
+      if (btnEl) {
+        const prev = btnEl.textContent;
+        btnEl.textContent = "✓ Đã copy";
+        setTimeout(() => (btnEl.textContent = prev), 1600);
+      }
+    }
+
+    function openDashboardWithNewKey() {
+      localStorage.setItem("smartcam_api_key", lastCreatedKey);
+      window.location.href = "/dashboard";
+    }
+
+    function animateBalance(targetValue) {
+      const el = document.getElementById("walletBalanceText");
+      const start = currentDisplayedBalance;
+      const diff = targetValue - start;
+      if (diff === 0) {
+        el.textContent = `${targetValue.toLocaleString("vi-VN")} đ`;
+        return;
+      }
+      const duration = 420;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = Math.round(start + diff * eased);
+        el.textContent = `${val.toLocaleString("vi-VN")} đ`;
+        if (p < 1) requestAnimationFrame(step);
+        else currentDisplayedBalance = targetValue;
+      };
+      requestAnimationFrame(step);
+    }
+
+    async function loadProfile() {
+      try {
+        const data = await portalFetch("/me");
+        document.getElementById("authSection").classList.add("hidden");
+        document.getElementById("portalContent").classList.remove("hidden");
+        document.getElementById("logoutBtn").classList.remove("hidden");
+
+        document.getElementById("userEmailText").textContent = data.user.email;
+        document.getElementById("userTierBadge").textContent = data.user.tier;
+        animateBalance(Number(data.balance || 0));
+
+        renderTiers(data.tier_configs, data.user.tier);
+        renderKeys(data.api_keys || []);
+        renderTransactions(data.transactions || []);
+      } catch (err) {
+        logout();
+      }
+    }
+
+    function renderTiers(configs, currentTier) {
+      const grid = document.getElementById("tiersGrid");
+      grid.innerHTML = "";
+      Object.entries(configs).forEach(([key, cfg]) => {
+        const active = key === currentTier;
+        const card = document.createElement("div");
+        card.className = `p-4 rounded-2xl border flex flex-col justify-between space-y-4 transition-colors ${
+          active ? "border-sky-400/50 bg-sky-500/[0.08]" : "border-white/[0.08] bg-black/30 hover:border-white/[0.16]"
+        }`;
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-semibold text-white">${cfg.name}</span>
+              ${active ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">Đang dùng</span>' : ""}
+            </div>
+            <div class="text-xl font-semibold text-emerald-400 tabular-nums mt-2">
+              ${cfg.price === 0 ? "Miễn phí" : Number(cfg.price).toLocaleString("vi-VN") + " đ"}
+              ${cfg.price > 0 ? '<span class="text-[11px] text-zinc-500 font-normal">/tháng</span>' : ""}
+            </div>
+            <ul class="text-xs text-zinc-400 mt-3 space-y-1.5">
+              <li class="flex justify-between"><span>Hạn mức ngày</span><strong class="text-zinc-200 tabular-nums">${cfg.daily_quota.toLocaleString("vi-VN")} req</strong></li>
+              <li class="flex justify-between"><span>Số Camera</span><strong class="text-zinc-200 tabular-nums">${cfg.max_cameras}</strong></li>
+            </ul>
+          </div>
+          <button onclick="subscribeTier('${key}')" ${active ? "disabled" : ""} class="tactile w-full py-2 rounded-xl text-xs font-semibold ${
+            active
+              ? "bg-white/[0.05] text-zinc-500 cursor-not-allowed"
+              : "bg-sky-500 hover:bg-sky-400 text-zinc-950"
+          }">
+            ${active ? "Gói hiện tại" : "Nâng cấp gói"}
+          </button>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderKeys(keys) {
+      const list = document.getElementById("apiKeysList");
+      list.innerHTML = "";
+      if (!keys.length) {
+        list.innerHTML = '<p class="text-xs text-zinc-500">Chưa có API Key nào.</p>';
+        return;
+      }
+      keys.forEach((k) => {
+        const used = k.used_today || 0;
+        const quota = k.daily_quota || 200;
+        const pct = Math.min(100, Math.round((used / quota) * 100));
+        const row = document.createElement("div");
+        row.className = "p-4 rounded-2xl bg-black/35 border border-white/[0.08] space-y-3";
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <code class="text-xs font-mono text-sky-300 bg-sky-500/10 px-2.5 py-1 rounded-lg border border-sky-400/20">${k.prefix}</code>
+            <div class="flex items-center gap-1.5">
+              <button onclick="copyTextWithFeedback('${k.prefix}', this)" class="tactile px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-300 text-[11px] font-medium">Copy Prefix</button>
+              <button onclick="revokeKey('${k.id}')" class="tactile px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/20 text-rose-300 text-[11px] font-medium">Thu hồi</button>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
+              <span>Đã dùng hôm nay: <strong class="text-zinc-200">${used}</strong> / ${quota}</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-emerald-400 to-sky-400 rounded-full transition-all duration-500" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function renderTransactions(txs) {
+      const list = document.getElementById("transactionsList");
+      list.innerHTML = "";
+      if (!txs.length) {
+        list.innerHTML = '<p class="text-xs text-zinc-500 py-4 text-center">Chưa có giao dịch nào.</p>';
+        return;
+      }
+      txs.forEach((tx) => {
+        const row = document.createElement("div");
+        row.className = "p-3 rounded-xl bg-black/30 border border-white/[0.06] flex items-center justify-between gap-3 text-xs";
+        const sign = tx.amount > 0 ? "+" : "";
+        const statusBadge = tx.status === "completed"
+          ? "bg-emerald-500/15 text-emerald-300"
+          : "bg-amber-500/15 text-amber-300";
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-zinc-200 font-medium truncate">${tx.description || tx.type}</div>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[11px] text-zinc-500 tabular-nums">${new Date(tx.created_at).toLocaleString("vi-VN")}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] ${statusBadge}">${tx.status}</span>
+            </div>
+          </div>
+          <span class="font-semibold tabular-nums shrink-0 ${tx.amount >= 0 ? "text-emerald-400" : "text-amber-300"}">${sign}${Number(tx.amount).toLocaleString("vi-VN")} đ</span>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function setDepositAmount(v) {
+      document.getElementById("depositAmountInput").value = v;
+    }
+
+    function openQrModal() {
+      const modal = document.getElementById("qrModal");
+      modal.classList.remove("modal-closed", "pointer-events-none");
+      modal.classList.add("modal-open");
+    }
+
+    function closeQrModal() {
+      if (depositPollTimer) clearInterval(depositPollTimer);
+      const modal = document.getElementById("qrModal");
+      modal.classList.remove("modal-open");
+      modal.classList.add("modal-closed", "pointer-events-none");
+    }
+
+    async function createDeposit() {
+      const amount = parseInt(document.getElementById("depositAmountInput").value, 10);
+      try {
+        const res = await portalFetch("/deposit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount }),
+        });
+        pendingTxId = res.transaction.id;
+        document.getElementById("vietqrImg").src = res.vietqr_url;
+        document.getElementById("depositRefText").textContent = res.transaction.payment_ref;
+        openQrModal();
+        startDepositPolling();
+        await loadProfile();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function startDepositPolling() {
+      if (depositPollTimer) clearInterval(depositPollTimer);
+      depositPollTimer = setInterval(async () => {
+        if (!pendingTxId) return clearInterval(depositPollTimer);
+        try {
+          const st = await portalFetch(`/deposit/${pendingTxId}/status`);
+          if (st.status === "completed") {
+            closeQrModal();
+            pendingTxId = "";
+            await loadProfile();
+            showToast("SePay đã xác nhận nạp tiền thành công!", "success");
+          }
+        } catch (_) {}
+      }, 3000);
+    }
+
+    async function simulateSePay() {
+      if (!pendingTxId) return;
+      try {
+        await portalFetch(`/deposit/${pendingTxId}/simulate-sepay`, { method: "POST" });
+        closeQrModal();
+        pendingTxId = "";
+        await loadProfile();
+        showToast("Đã cộng tiền vào ví thành công", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function subscribeTier(tier) {
+      const ok = await showConfirm("Xác nhận đăng ký gói", `Bạn muốn chuyển sang gói ${tier.toUpperCase()}?`);
+      if (!ok) return;
+      try {
+        await portalFetch("/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tier }),
+        });
+        await loadProfile();
+        showToast(`Đã kích hoạt gói ${tier.toUpperCase()}`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function createApiKey() {
+      try {
+        const res = await portalFetch("/keys", { method: "POST" });
+        showNewKey(res.api_key);
+        showToast("Đã tạo API Key mới", "success");
+        await loadProfile();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function revokeKey(id) {
+      const ok = await showConfirm("Thu hồi API Key", "Client đang sử dụng key này sẽ lập tức mất quyền truy cập.");
+      if (!ok) return;
+      try {
+        await portalFetch(`/keys/${id}`, { method: "DELETE" });
+        showToast("Đã thu hồi API Key", "info");
+        await loadProfile();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+  </script>
+</body>
+</html>

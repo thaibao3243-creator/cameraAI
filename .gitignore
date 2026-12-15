@@ -1,0 +1,43 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Non-web / Local-only files
+Plan.pdf
+AGENTS.md
+README.md
+VERCEL_DEPLOY.md
+docker-compose.yml
+edge_agent/
+desktop_app/
+cloud_api/Dockerfile
+cloud_api/requirements.txt
+cloud_api/start_server.py
+cloud_api/test_*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+
+# Local runtime & backups
+cloud_api/static/events/
+cloud_api/cloud_api/
+*.msi
+*.log
+
+# Temp / scratch text & scripts
+extracted*.txt
+pdf_text.txt
+txtplan.txt
+extract_pdf.py
+try_pdf*.py
+
+# IDE & OS
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db

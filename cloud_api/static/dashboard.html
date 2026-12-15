@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart-Cam AI Platform — Web Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Header & API Key Bar -->
+    <header class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-sky-400">Smart-Cam AI Platform</h1>
+        <p class="text-xs text-slate-400 mt-1">Hybrid Edge-to-Cloud • Dán API Key để mở khóa tính năng, cấu hình ROI & quét camera trực tiếp</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/portal" class="px-3 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 rounded-lg text-xs font-semibold transition">
+          Nạp tiền & Lấy API Key
+        </a>
+        <input
+          type="password"
+          id="apiKeyInput"
+          placeholder="Dán X-API-Key (vd: sc_live_...)"
+          class="px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm w-72 focus:outline-none focus:border-sky-500"
+        />
+        <button onclick="useDemoKey()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-300 transition">
+          Dùng key test
+        </button>
+        <button onclick="verifyApiKey()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm font-semibold transition">
+          Kết nối Key
+        </button>
+      </div>
+    </header>
+
+    <!-- Auth Status & Available Features -->
+    <section id="featuresSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            ● Key hợp lệ
+          </span>
+          <span class="text-sm text-slate-300">Gói: <strong id="tierBadge" class="text-sky-400 uppercase">-</strong></span>
+          <span class="text-sm text-slate-300">Quota/ngày: <strong id="quotaBadge" class="text-amber-300">-</strong></span>
+          <span class="text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Full Access</span>
+        </div>
+        <span id="userIdText" class="text-xs text-slate-500 font-mono"></span>
+      </div>
+      <h2 class="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-3">Tính năng khả dụng của API Key</h2>
+      <div id="featuresGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- Main Navigation Tabs (locked until verified) -->
+    <div id="workspaceContent" class="hidden space-y-6">
+      <nav class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        <button onclick="switchTab('live')" id="tabBtn-live" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 text-white">
+          1. Live Camera & Quét AI
+        </button>
+        <button onclick="switchTab('cameras')" id="tabBtn-cameras" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+          2. Quản lý Camera & Vẽ ROI
+        </button>
+        <button onclick="switchTab('events')" id="tabBtn-events" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+          3. Nhật ký Sự kiện & Webhook
+        </button>
+      </nav>
+
+      <!-- TAB 1: LIVE CAMERA & SCAN -->
+      <section id="tab-live" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-slate-400">Camera:</label>
+              <select id="liveCameraSelect" onchange="onLiveCameraChange()" class="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-sm">
+                <option value="">-- Chưa chọn camera --</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="startWebcam()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-semibold">
+                Bật Webcam
+              </button>
+              <label class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-semibold cursor-pointer">
+                Chọn Video .mp4
+                <input type="file" id="videoFileInput" accept="video/*" class="hidden" onchange="loadLocalVideo(event)" />
+              </label>
+              <button onclick="stopLiveStream()" class="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 rounded-lg text-xs font-semibold">
+                Dừng nguồn
+              </button>
+            </div>
+          </div>
+
+          <!-- Video + ROI Overlay -->
+          <div class="relative bg-black rounded-xl overflow-hidden border border-slate-800 aspect-video flex items-center justify-center">
+            <video id="liveVideo" autoplay playsinline muted loop class="w-full h-full object-contain"></video>
+            <canvas id="liveOverlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+            <div id="tamperBadge" class="hidden absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-rose-600/95 text-white text-xs font-bold shadow-lg border border-rose-300/40">
+              CẢNH BÁO BẤT THƯỜNG CAMERA
+            </div>
+            <div id="livePlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-sm pointer-events-none">
+              <p>Chưa có luồng video.</p>
+              <p class="text-xs mt-1">Bấm "Bật Webcam" hoặc "Chọn Video .mp4" để hiển thị trực tiếp.</p>
+            </div>
+          </div>
+
+          <!-- Scan Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="scanNowBtn" onclick="triggerGridScan(null, true)" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm font-semibold transition">
+                Quét ngay 1 nhịp (6 khung hình)
+              </button>
+              <button id="autoMotionBtn" onclick="toggleAutoMotion()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition">
+                Bật Quét tự động (Motion)
+              </button>
+              <select id="motionSensitivitySelect" class="px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200">
+                <option value="high">Độ nhạy: Cao</option>
+                <option value="medium" selected>Độ nhạy: Trung bình</option>
+                <option value="low">Độ nhạy: Thấp</option>
+              </select>
+              <button onclick="captureFrameToRoiCanvas()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs">
+                Chụp frame sang Vẽ ROI
+              </button>
+            </div>
+            <span id="scanStatusText" class="text-xs text-slate-400">Sẵn sàng</span>
+          </div>
+        </div>
+
+        <!-- Live Analysis Result -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h3 class="text-lg font-semibold text-slate-200">Kết quả Quét AI (3x2)</h3>
+          <div id="liveGridPreviewWrap" class="bg-black border border-slate-800 rounded-xl overflow-hidden min-h-[160px] flex items-center justify-center">
+            <span class="text-xs text-slate-500">Ảnh lưới 3x2 sẽ hiện ở đây</span>
+          </div>
+          <div id="liveAnalysisResult" class="space-y-2 text-sm text-slate-300">
+            <p class="text-slate-500 text-xs">Chưa có kết quả phân tích.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CAMERAS & ROI CANVAS -->
+      <section id="tab-cameras" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h3 class="text-lg font-semibold text-slate-200">Tạo / Quản lý Camera</h3>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tên Camera</label>
+              <input type="text" id="camNameInput" value="Cổng chính tầng 1" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Độ nhạy (0.1 - 1.0)</label>
+                <input type="number" step="0.1" min="0.1" max="1" id="camSensInput" value="0.7" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Cooldown (giây)</label>
+                <input type="number" min="5" id="camCooldownInput" value="15" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tọa độ ROI chuẩn hóa [0.0 - 1.0]</label>
+              <textarea id="roiJsonDisplay" rows="3" readonly class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono text-emerald-300"></textarea>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="createCamera()" class="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">
+                Lưu Camera mới
+              </button>
+              <button onclick="updateSelectedCameraRoi()" class="flex-1 px-3 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm font-semibold">
+                Cập nhật ROI
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-slate-800" />
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-slate-300">Danh sách Camera</h4>
+            <button onclick="loadCameras()" class="text-xs text-sky-400 hover:underline">Làm mới</button>
+          </div>
+          <div id="camerasList" class="space-y-2 max-h-64 overflow-y-auto"></div>
+        </div>
+
+        <!-- ROI Drawing Canvas -->
+        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-semibold text-slate-200">Vẽ vùng cấm ROI trực quan</h3>
+              <p class="text-xs text-slate-400">Click chuột lên ảnh để đặt các đỉnh đa giác ROI. Tối thiểu 3 điểm.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <label class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs cursor-pointer">
+                Tải ảnh nền
+                <input type="file" accept="image/*" class="hidden" onchange="loadRoiBackgroundImage(event)" />
+              </label>
+              <button onclick="resetRoiPoints()" class="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 rounded-lg text-xs font-semibold">
+                Xóa vẽ lại
+              </button>
+              <button onclick="downloadEdgeConfig()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-semibold">
+                Tải config.yaml
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-black border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center">
+            <canvas id="roiCanvas" width="960" height="540" class="w-full h-auto cursor-crosshair"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: EVENTS & WEBHOOKS -->
+      <section id="tab-events" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Webhooks -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h3 class="text-lg font-semibold text-slate-200">Cấu hình Webhook</h3>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Target URL</label>
+              <input type="text" id="webhookUrlInput" placeholder="https://webhook.site/..." class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Secret Token (HMAC-SHA256)</label>
+              <input type="text" id="webhookSecretInput" value="my_secret_token_123" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Ngưỡng cảnh báo tối thiểu</label>
+              <select id="webhookLevelInput" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm">
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM" selected>MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+              </select>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="createWebhook()" class="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">Lưu Webhook</button>
+              <button onclick="testWebhook()" class="px-3 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold">Test gửi</button>
+            </div>
+          </div>
+          <hr class="border-slate-800" />
+          <div id="webhooksList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+        </div>
+
+        <!-- Events Log -->
+        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-semibold text-slate-200">Nhật ký Cảnh báo & Ảnh lưới 3x2</h3>
+            <button onclick="loadEvents()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-lg text-xs font-semibold">Tải lại sự kiện</button>
+          </div>
+          <div id="eventsContainer" class="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+            <p class="text-slate-500 text-sm text-center py-8">Chưa có sự kiện nào.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Hidden canvases for frame processing & grid stitching -->
+  <canvas id="motionWorkCanvas" width="160" height="90" class="hidden"></canvas>
+  <canvas id="fullWorkCanvas" width="160" height="90" class="hidden"></canvas>
+  <canvas id="fpCanvas" width="16" height="9" class="hidden"></canvas>
+  <canvas id="gridStitchCanvas" width="1280" height="480" class="hidden"></canvas>
+
+  <script>
+    const ORIGIN = window.location.origin.startsWith("http") ? window.location.origin : "http://localhost:8000";
+    const API_BASE = `${ORIGIN}/api/v1`;
+
+    let currentApiKey = localStorage.getItem("smartcam_api_key") || "";
+    let camerasCache = [];
+    let selectedCameraId = "";
+    let roiPoints = [[0.1, 0.2], [0.9, 0.2], [0.9, 0.9], [0.1, 0.9]];
+    let roiBgImage = null;
+
+    let mediaStream = null;
+    let videoObjectUrl = null;
+    let overlayRaf = null;
+    let autoMotionTimer = null;
+    let prevMotionFrame = null;
+    let prevFullFrame = null;
+    let tamperStreak = 0;
+    let frozenStreak = 0;
+    let fpHistory = [];
+    let lastAnomalyTs = 0;
+    let isScanning = false;
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (currentApiKey) {
+        document.getElementById("apiKeyInput").value = currentApiKey;
+        verifyApiKey();
+      }
+      initRoiCanvas();
+      updateRoiDisplay();
+    });
+
+    function useDemoKey() {
+      document.getElementById("apiKeyInput").value = "sc_live_test12345";
+      verifyApiKey();
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = { ...(options.headers || {}), "X-API-Key": currentApiKey };
+      const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`HTTP ${res.status}: ${text}`);
+      }
+      return res.json();
+    }
+
+    async function verifyApiKey() {
+      const key = document.getElementById("apiKeyInput").value.trim();
+      if (!key) return alert("Vui lòng dán API Key!");
+      currentApiKey = key;
+      localStorage.setItem("smartcam_api_key", key);
+
+      try {
+        const data = await apiFetch("/auth/verify");
+        document.getElementById("featuresSection").classList.remove("hidden");
+        document.getElementById("workspaceContent").classList.remove("hidden");
+        document.getElementById("tierBadge").textContent = data.tier;
+        document.getElementById("quotaBadge").textContent = data.daily_quota;
+        document.getElementById("userIdText").textContent = `User: ${data.user_id}`;
+
+        renderFeatures(data.available_features || []);
+        await Promise.all([loadCameras(), loadWebhooks(), loadEvents()]);
+      } catch (err) {
+        document.getElementById("featuresSection").classList.add("hidden");
+        document.getElementById("workspaceContent").classList.add("hidden");
+        alert("API Key không hợp lệ hoặc lỗi kết nối: " + err.message);
+      }
+    }
+
+    function renderFeatures(features) {
+      const grid = document.getElementById("featuresGrid");
+      grid.innerHTML = "";
+      const tabMap = {
+        cameras: "cameras",
+        edge_config: "cameras",
+        live_scan: "live",
+        analyze_grid: "live",
+        events: "events",
+        webhooks: "events",
+      };
+      features.forEach((f) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.onclick = () => switchTab(tabMap[f.id] || "live");
+        card.className = "text-left p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-sky-500/60 transition flex items-start justify-between gap-2";
+        card.innerHTML = `
+          <div>
+            <div class="text-sm font-semibold text-slate-200">${f.name}</div>
+            <div class="text-xs text-slate-400 mt-0.5">${f.description}</div>
+          </div>
+          <span class="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Mở</span>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function switchTab(tabName) {
+      ["live", "cameras", "events"].forEach((t) => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tabName);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (t === tabName) {
+          btn.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 text-white";
+        } else {
+          btn.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700";
+        }
+      });
+      if (tabName === "cameras") drawRoiCanvas();
+    }
+
+    // ================= CAMERAS & ROI =================
+    async function loadCameras() {
+      camerasCache = await apiFetch("/cameras");
+      const select = document.getElementById("liveCameraSelect");
+      const list = document.getElementById("camerasList");
+      select.innerHTML = '<option value="">-- Không gắn camera (chỉ test AI) --</option>';
+      list.innerHTML = "";
+
+      camerasCache.forEach((cam) => {
+        const opt = document.createElement("option");
+        opt.value = cam.id;
+        opt.textContent = cam.name;
+        select.appendChild(opt);
+
+        const item = document.createElement("div");
+        item.className = "p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2";
+        item.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-slate-200 truncate">${cam.name}</div>
+            <div class="text-[11px] text-slate-500 font-mono truncate">${cam.id}</div>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button onclick="selectCamera('${cam.id}')" class="px-2 py-1 bg-sky-700 hover:bg-sky-600 rounded text-xs">Chọn</button>
+            <button onclick="deleteCamera('${cam.id}')" class="px-2 py-1 bg-rose-800 hover:bg-rose-700 rounded text-xs">Xóa</button>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+
+      if (!selectedCameraId && camerasCache.length > 0) {
+        selectCamera(camerasCache[0].id);
+      } else if (selectedCameraId) {
+        select.value = selectedCameraId;
+      }
+    }
+
+    function selectCamera(camId) {
+      selectedCameraId = camId;
+      document.getElementById("liveCameraSelect").value = camId;
+      const cam = camerasCache.find((c) => c.id === camId);
+      if (cam && Array.isArray(cam.roi_polygon)) {
+        roiPoints = cam.roi_polygon;
+        document.getElementById("camNameInput").value = cam.name;
+        document.getElementById("camSensInput").value = cam.sensitivity ?? 0.7;
+        document.getElementById("camCooldownInput").value = cam.cooldown_seconds ?? 15;
+        updateRoiDisplay();
+        drawRoiCanvas();
+      }
+    }
+
+    function onLiveCameraChange() {
+      const val = document.getElementById("liveCameraSelect").value;
+      if (val) selectCamera(val);
+      else selectedCameraId = "";
+    }
+
+    async function createCamera() {
+      if (roiPoints.length < 3) return alert("Vui lòng vẽ ít nhất 3 điểm cho vùng ROI!");
+      const payload = {
+        name: document.getElementById("camNameInput").value.trim() || "Camera mới",
+        roi_polygon: roiPoints,
+        sensitivity: parseFloat(document.getElementById("camSensInput").value) || 0.7,
+        cooldown_seconds: parseInt(document.getElementById("camCooldownInput").value, 10) || 15,
+      };
+      const res = await apiFetch("/cameras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      selectedCameraId = res.camera_id;
+      await loadCameras();
+      alert("Đã tạo camera thành công!");
+    }
+
+    async function updateSelectedCameraRoi() {
+      if (!selectedCameraId) return alert("Hãy chọn một camera trong danh sách trước!");
+      if (roiPoints.length < 3) return alert("Vùng ROI cần ít nhất 3 điểm!");
+      await apiFetch(`/cameras/${selectedCameraId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("camNameInput").value.trim(),
+          roi_polygon: roiPoints,
+          sensitivity: parseFloat(document.getElementById("camSensInput").value) || 0.7,
+          cooldown_seconds: parseInt(document.getElementById("camCooldownInput").value, 10) || 15,
+        }),
+      });
+      await loadCameras();
+      alert("Đã cập nhật vùng ROI cho camera!");
+    }
+
+    async function deleteCamera(camId) {
+      if (!confirm("Xóa camera này và toàn bộ sự kiện liên quan?")) return;
+      await apiFetch(`/cameras/${camId}`, { method: "DELETE" });
+      if (selectedCameraId === camId) selectedCameraId = "";
+      await loadCameras();
+    }
+
+    function initRoiCanvas() {
+      const canvas = document.getElementById("roiCanvas");
+      canvas.addEventListener("click", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const nx = Number(((e.clientX - rect.left) / rect.width).toFixed(3));
+        const ny = Number(((e.clientY - rect.top) / rect.height).toFixed(3));
+        roiPoints.push([nx, ny]);
+        updateRoiDisplay();
+        drawRoiCanvas();
+      });
+      drawRoiCanvas();
+    }
+
+    function resetRoiPoints() {
+      roiPoints = [];
+      updateRoiDisplay();
+      drawRoiCanvas();
+    }
+
+    function updateRoiDisplay() {
+      document.getElementById("roiJsonDisplay").value = JSON.stringify(roiPoints);
+    }
+
+    function loadRoiBackgroundImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        roiBgImage = img;
+        drawRoiCanvas();
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    function captureFrameToRoiCanvas() {
+      const video = document.getElementById("liveVideo");
+      if (!video.videoWidth) return alert("Chưa có luồng video đang chạy!");
+      const tmp = document.createElement("canvas");
+      tmp.width = video.videoWidth;
+      tmp.height = video.videoHeight;
+      tmp.getContext("2d").drawImage(video, 0, 0);
+      const img = new Image();
+      img.onload = () => {
+        roiBgImage = img;
+        switchTab("cameras");
+      };
+      img.src = tmp.toDataURL("image/jpeg");
+    }
+
+    function drawRoiCanvas() {
+      const canvas = document.getElementById("roiCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (roiBgImage) {
+        ctx.drawImage(roiBgImage, 0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#64748b";
+        ctx.font = "16px sans-serif";
+        ctx.fillText("Tải ảnh nền hoặc chụp frame từ Live Camera để vẽ vùng ROI", 240, 270);
+      }
+
+      if (roiPoints.length > 0) {
+        ctx.beginPath();
+        roiPoints.forEach(([nx, ny], idx) => {
+          const x = nx * canvas.width;
+          const y = ny * canvas.height;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        if (roiPoints.length >= 3) {
+          ctx.closePath();
+          ctx.fillStyle = "rgba(16, 185, 129, 0.22)";
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        roiPoints.forEach(([nx, ny], idx) => {
+          const x = nx * canvas.width;
+          const y = ny * canvas.height;
+          ctx.beginPath();
+          ctx.arc(x, y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = "#38bdf8";
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 12px sans-serif";
+          ctx.fillText(String(idx + 1), x + 8, y - 6);
+        });
+      }
+    }
+
+    function downloadEdgeConfig() {
+      const camId = selectedCameraId || "cam-01";
+      const lines = [
+        `cloud_api_url: "${ORIGIN}"`,
+        `api_key: "${currentApiKey}"`,
+        `camera_id: "${camId}"`,
+        `rtsp_url: "0"`,
+        `frame_interval: 0.6`,
+        `min_area_ratio: 0.015`,
+        `roi_polygon:`,
+        ...roiPoints.map(([x, y]) => `  - [${x}, ${y}]`),
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/yaml" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "config.yaml";
+      a.click();
+    }
+
+    // ================= LIVE CAMERA & SCAN =================
+    async function startWebcam() {
+      stopLiveStream();
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const video = document.getElementById("liveVideo");
+        video.srcObject = mediaStream;
+        document.getElementById("livePlaceholder").classList.add("hidden");
+        startOverlayLoop();
+      } catch (err) {
+        alert("Không thể mở Webcam: " + err.message);
+      }
+    }
+
+    function loadLocalVideo(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      stopLiveStream();
+      const video = document.getElementById("liveVideo");
+      videoObjectUrl = URL.createObjectURL(file);
+      video.src = videoObjectUrl;
+      video.play();
+      document.getElementById("livePlaceholder").classList.add("hidden");
+      startOverlayLoop();
+    }
+
+    function stopLiveStream() {
+      if (autoMotionTimer) toggleAutoMotion();
+      if (overlayRaf) cancelAnimationFrame(overlayRaf);
+      const video = document.getElementById("liveVideo");
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      if (videoObjectUrl) {
+        URL.revokeObjectURL(videoObjectUrl);
+        videoObjectUrl = null;
+      }
+      video.srcObject = null;
+      video.removeAttribute("src");
+      document.getElementById("livePlaceholder").classList.remove("hidden");
+      const overlay = document.getElementById("liveOverlayCanvas");
+      overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function startOverlayLoop() {
+      const video = document.getElementById("liveVideo");
+      const overlay = document.getElementById("liveOverlayCanvas");
+      const draw = () => {
+        if (video.videoWidth && video.videoHeight) {
+          if (overlay.width !== video.clientWidth || overlay.height !== video.clientHeight) {
+            overlay.width = video.clientWidth;
+            overlay.height = video.clientHeight;
+          }
+          const ctx = overlay.getContext("2d");
+          ctx.clearRect(0, 0, overlay.width, overlay.height);
+          if (roiPoints.length >= 3) {
+            ctx.beginPath();
+            roiPoints.forEach(([nx, ny], idx) => {
+              const x = nx * overlay.width;
+              const y = ny * overlay.height;
+              if (idx === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.closePath();
+            ctx.strokeStyle = isScanning ? "#f59e0b" : "#10b981";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.fillStyle = isScanning ? "rgba(245, 158, 11, 0.14)" : "rgba(16, 185, 129, 0.10)";
+            ctx.fill();
+          }
+        }
+        overlayRaf = requestAnimationFrame(draw);
+      };
+      draw();
+    }
+
+    function toggleAutoMotion() {
+      const btn = document.getElementById("autoMotionBtn");
+      if (autoMotionTimer) {
+        clearInterval(autoMotionTimer);
+        autoMotionTimer = null;
+        prevMotionFrame = null;
+        prevFullFrame = null;
+        tamperStreak = 0;
+        frozenStreak = 0;
+        fpHistory = [];
+        document.getElementById("tamperBadge").classList.add("hidden");
+        btn.textContent = "Bật Quét tự động (Motion)";
+        btn.className = "px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-semibold transition";
+        document.getElementById("scanStatusText").textContent = "Đã tắt quét tự động";
+        return;
+      }
+      const video = document.getElementById("liveVideo");
+      if (!video.videoWidth) return alert("Hãy bật Webcam hoặc chọn Video trước!");
+      btn.textContent = "Đang theo dõi chuyển động (Tắt)";
+      btn.className = "px-4 py-2 bg-rose-600 hover:bg-rose-500 rounded-lg text-sm font-semibold transition";
+      document.getElementById("scanStatusText").textContent = "Đang giám sát chuyển động...";
+
+      autoMotionTimer = setInterval(() => {
+        if (isScanning || !video.videoWidth) return;
+
+        // A. Kiểm tra che cam / đóng băng / video lặp lại trên toàn khung hình
+        const fullCanvas = document.getElementById("fullWorkCanvas");
+        const fCtx = fullCanvas.getContext("2d", { willReadFrequently: true });
+        fCtx.drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
+        const fullData = fCtx.getImageData(0, 0, fullCanvas.width, fullCanvas.height).data;
+
+        let sumLuma = 0;
+        let sumSqLuma = 0;
+        let darkCount = 0;
+        let brightCount = 0;
+        let fullDiffSum = 0;
+        const totalPix = fullCanvas.width * fullCanvas.height;
+
+        for (let i = 0; i < fullData.length; i += 4) {
+          const luma = 0.299 * fullData[i] + 0.587 * fullData[i + 1] + 0.114 * fullData[i + 2];
+          sumLuma += luma;
+          sumSqLuma += luma * luma;
+          if (luma < 20) darkCount++;
+          if (luma > 240) brightCount++;
+          if (prevFullFrame) {
+            const pLuma = 0.299 * prevFullFrame[i] + 0.587 * prevFullFrame[i + 1] + 0.114 * prevFullFrame[i + 2];
+            fullDiffSum += Math.abs(luma - pLuma);
+          }
+        }
+        const meanLuma = sumLuma / totalPix;
+        const stdLuma = Math.sqrt(Math.max(0, sumSqLuma / totalPix - meanLuma * meanLuma));
+        const meanFrameDiff = prevFullFrame ? fullDiffSum / totalPix : 1.0;
+        prevFullFrame = new Uint8ClampedArray(fullData);
+
+        if (stdLuma < 13 || darkCount / totalPix > 0.85 || brightCount / totalPix > 0.85) {
+          tamperStreak++;
+        } else {
+          tamperStreak = 0;
+        }
+        if (meanFrameDiff < 0.3) {
+          frozenStreak++;
+        } else {
+          frozenStreak = 0;
+        }
+
+        // Fingerprint 16x9 cho phát hiện video lặp lại
+        const fpCanvas = document.getElementById("fpCanvas");
+        const fpCtx = fpCanvas.getContext("2d", { willReadFrequently: true });
+        fpCtx.drawImage(video, 0, 0, 16, 9);
+        const fpRaw = fpCtx.getImageData(0, 0, 16, 9).data;
+        const fpVec = new Float32Array(144);
+        for (let i = 0; i < 144; i++) {
+          fpVec[i] = 0.299 * fpRaw[i * 4] + 0.587 * fpRaw[i * 4 + 1] + 0.114 * fpRaw[i * 4 + 2];
+        }
+        fpHistory.push({ vec: fpVec, diff: meanFrameDiff });
+        if (fpHistory.length > 90) fpHistory.shift();
+
+        let loopDetected = false;
+        const seqLen = 5;
+        const minGap = 12;
+        if (fpHistory.length >= seqLen + minGap + seqLen) {
+          const recent = fpHistory.slice(-seqLen);
+          const avgRecentDiff = recent.reduce((s, x) => s + x.diff, 0) / seqLen;
+          if (avgRecentDiff > 1.5) {
+            const limit = fpHistory.length - minGap - seqLen;
+            for (let s = 0; s <= limit; s++) {
+              let matched = true;
+              for (let k = 0; k < seqLen; k++) {
+                let err = 0;
+                for (let p = 0; p < 144; p++) {
+                  err += Math.abs(recent[k].vec[p] - fpHistory[s + k].vec[p]);
+                }
+                if (err / 144 > 2.2) {
+                  matched = false;
+                  break;
+                }
+              }
+              if (matched) {
+                loopDetected = true;
+                break;
+              }
+            }
+          }
+        }
+
+        let anomalyReason = null;
+        let anomalyLabel = "";
+        if (tamperStreak >= 8) {
+          anomalyReason = "CAMERA_TAMPERED";
+          anomalyLabel = "CẢNH BÁO: CAMERA BỊ CHE / MỜ ĐỤC";
+        } else if (loopDetected) {
+          anomalyReason = "LOOP_REPLAY_DETECTED";
+          anomalyLabel = "CẢNH BÁO: PHÁT HIỆN VIDEO LẶP LẠI";
+        } else if (frozenStreak >= 20) {
+          anomalyReason = "FRAME_FROZEN";
+          anomalyLabel = "CẢNH BÁO: KHUNG HÌNH ĐÓNG BĂNG / ẢNH TĨNH";
+        }
+
+        const badge = document.getElementById("tamperBadge");
+        if (anomalyReason) {
+          badge.textContent = anomalyLabel;
+          badge.classList.remove("hidden");
+          const now = Date.now();
+          if (now - lastAnomalyTs > 15000) {
+            lastAnomalyTs = now;
+            prevMotionFrame = null;
+            triggerGridScan(`Cảnh báo kỹ thuật từ Web Live: ${anomalyReason}`);
+            return;
+          }
+        } else {
+          badge.classList.add("hidden");
+        }
+
+        // B. Kiểm tra chuyển động trong vùng ROI
+        const work = document.getElementById("motionWorkCanvas");
+        const ctx = work.getContext("2d", { willReadFrequently: true });
+        ctx.clearRect(0, 0, work.width, work.height);
+
+        // Vẽ mặt nạ theo đúng vùng ROI đang chọn
+        ctx.save();
+        if (roiPoints.length >= 3) {
+          ctx.beginPath();
+          roiPoints.forEach(([nx, ny], idx) => {
+            const x = nx * work.width;
+            const y = ny * work.height;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+          ctx.clip();
+        }
+        ctx.drawImage(video, 0, 0, work.width, work.height);
+        ctx.restore();
+
+        const curr = ctx.getImageData(0, 0, work.width, work.height).data;
+        const sensMode = document.getElementById("motionSensitivitySelect").value;
+        const pixelThreshold = sensMode === "high" ? 32 : sensMode === "low" ? 60 : 42;
+        const areaRatioThreshold = sensMode === "high" ? 0.006 : sensMode === "low" ? 0.02 : 0.01;
+
+        if (prevMotionFrame) {
+          let changed = 0;
+          let roiPixels = 0;
+          for (let i = 0; i < curr.length; i += 4) {
+            if (curr[i + 3] === 0) continue; // Ngoài vùng ROI
+            roiPixels++;
+            const diff =
+              Math.abs(curr[i] - prevMotionFrame[i]) +
+              Math.abs(curr[i + 1] - prevMotionFrame[i + 1]) +
+              Math.abs(curr[i + 2] - prevMotionFrame[i + 2]);
+            if (diff > pixelThreshold) changed++;
+          }
+          const ratio = roiPixels > 0 ? changed / roiPixels : 0;
+          document.getElementById("scanStatusText").textContent =
+            `Giám sát ROI: ${(ratio * 100).toFixed(1)}% (ngưỡng ${(areaRatioThreshold * 100).toFixed(1)}%)`;
+          if (ratio > areaRatioThreshold) {
+            prevMotionFrame = null;
+            triggerGridScan();
+            return;
+          }
+        }
+        prevMotionFrame = new Uint8ClampedArray(curr);
+      }, 200);
+    }
+
+    async function triggerGridScan(contextNote = null, forceAi = false) {
+      const video = document.getElementById("liveVideo");
+      if (!video.videoWidth) return alert("Hãy bật Webcam hoặc chọn Video trước khi quét!");
+      if (isScanning) return;
+
+      isScanning = true;
+      const statusEl = document.getElementById("scanStatusText");
+      const stitchCanvas = document.getElementById("gridStitchCanvas");
+      const ctx = stitchCanvas.getContext("2d");
+      const cellW = 426;
+      const cellH = 240;
+      stitchCanvas.width = cellW * 3;
+      stitchCanvas.height = cellH * 2;
+
+      try {
+        for (let i = 0; i < 6; i++) {
+          statusEl.textContent = `Đang chụp khung hình [${i + 1}/6]...`;
+          const col = i % 3;
+          const row = Math.floor(i / 3);
+          const x = col * cellW;
+          const y = row * cellH;
+          ctx.drawImage(video, x, y, cellW, cellH);
+
+          const ts = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+          ctx.fillStyle = "rgba(0,0,0,0.55)";
+          ctx.fillRect(x + 8, y + 8, 130, 24);
+          ctx.fillStyle = "#22c55e";
+          ctx.font = "bold 14px monospace";
+          ctx.fillText(`[${i + 1}] ${ts}`, x + 14, y + 25);
+
+          if (i < 5) await new Promise((r) => setTimeout(r, 600));
+        }
+
+        statusEl.textContent = "Đang gửi ảnh lưới 3x2 lên Cloud AI...";
+        const blob = await new Promise((resolve) => stitchCanvas.toBlob(resolve, "image/jpeg", 0.82));
+        const previewUrl = URL.createObjectURL(blob);
+        document.getElementById("liveGridPreviewWrap").innerHTML = `<img src="${previewUrl}" class="w-full h-auto" />`;
+
+        const form = new FormData();
+        form.append("image", blob, "live_grid_3x2.jpg");
+        if (selectedCameraId) form.append("camera_id", selectedCameraId);
+        form.append("frame_interval_sec", "0.6");
+        form.append("force_ai", forceAi ? "true" : "false");
+        if (contextNote) form.append("context_note", contextNote);
+
+        const result = await apiFetch("/analyze/grid", { method: "POST", body: form });
+        renderLiveResult(result);
+        statusEl.textContent = `Hoàn tất (${result.latency_ms || 0}ms)`;
+        await loadEvents();
+      } catch (err) {
+        statusEl.textContent = "Lỗi quét: " + err.message;
+      } finally {
+        isScanning = false;
+      }
+    }
+
+    function renderLiveResult(res) {
+      const badgeColor =
+        res.threat_level === "HIGH" ? "bg-rose-600 text-white" :
+        res.threat_level === "MEDIUM" ? "bg-amber-500 text-black" :
+        res.threat_level === "LOW" ? "bg-sky-600 text-white" : "bg-emerald-600 text-white";
+
+      document.getElementById("liveAnalysisResult").innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="px-2.5 py-1 rounded text-xs font-bold ${badgeColor}">${res.threat_level}</span>
+          <span class="text-xs text-slate-400">Tin cậy: ${Math.round((res.confidence || 0) * 100)}%</span>
+        </div>
+        <p class="text-sm text-slate-200 leading-relaxed">${res.action_description || "Không có mô tả"}</p>
+        <div class="text-xs text-slate-400 space-y-1 pt-2 border-t border-slate-800">
+          <div>Đối tượng: <span class="text-slate-200">${(res.object_types || []).join(", ") || "Không"}</span></div>
+          <div>Provider: <span class="text-sky-400">${res.provider_used || "N/A"}</span> (${res.latency_ms || 0}ms)</div>
+          <div>Webhook: <span class="text-slate-200">${res.webhook_dispatched ? "Đã bắn" : res.cooldown_suppressed ? "Bị chặn Cooldown" : "Không kích hoạt"}</span></div>
+        </div>
+      `;
+    }
+
+    // ================= EVENTS & WEBHOOKS =================
+    async function loadEvents() {
+      const events = await apiFetch("/events");
+      const container = document.getElementById("eventsContainer");
+      container.innerHTML = "";
+      if (!events.length) {
+        container.innerHTML = '<p class="text-slate-500 text-sm text-center py-8">Chưa có sự kiện nào cho các camera của bạn.</p>';
+        return;
+      }
+      events.forEach((ev) => {
+        const badge =
+          ev.threat_level === "HIGH" ? "bg-rose-600 text-white" :
+          ev.threat_level === "MEDIUM" ? "bg-amber-500 text-black" :
+          ev.threat_level === "LOW" ? "bg-sky-600 text-white" : "bg-emerald-600 text-white";
+        const card = document.createElement("div");
+        card.className = "bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex flex-col sm:flex-row gap-4 items-center";
+        card.innerHTML = `
+          <div class="w-full sm:w-44 shrink-0 bg-black rounded-lg overflow-hidden">
+            ${ev.grid_image_url ? `<a href="${ORIGIN}${ev.grid_image_url}" target="_blank"><img src="${ORIGIN}${ev.grid_image_url}" class="w-full h-24 object-cover" /></a>` : '<div class="h-24 flex items-center justify-center text-xs text-slate-500">Không có ảnh</div>'}
+          </div>
+          <div class="flex-1 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold px-2 py-0.5 rounded ${badge}">${ev.threat_level}</span>
+              <span class="text-xs text-slate-400">${new Date(ev.created_at).toLocaleString("vi-VN")}</span>
+            </div>
+            <p class="text-sm text-slate-200">${ev.action_summary || "Không có mô tả"}</p>
+            <p class="text-xs text-slate-500">Tin cậy: ${Math.round((ev.confidence || 0) * 100)}% • Provider: ${ev.provider_used || "N/A"} • ${ev.latency_ms || 0}ms</p>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    async function loadWebhooks() {
+      const list = await apiFetch("/webhooks");
+      const el = document.getElementById("webhooksList");
+      el.innerHTML = "";
+      list.forEach((wh) => {
+        const row = document.createElement("div");
+        row.className = "p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2";
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs text-slate-200 truncate">${wh.target_url}</div>
+            <div class="text-[11px] text-slate-500">Ngưỡng: ${wh.min_threat_level}</div>
+          </div>
+          <button onclick="deleteWebhook('${wh.id}')" class="px-2 py-1 bg-rose-800 hover:bg-rose-700 rounded text-xs shrink-0">Xóa</button>
+        `;
+        el.appendChild(row);
+      });
+    }
+
+    async function createWebhook() {
+      const url = document.getElementById("webhookUrlInput").value.trim();
+      const secret = document.getElementById("webhookSecretInput").value.trim();
+      const level = document.getElementById("webhookLevelInput").value;
+      if (!url || !secret) return alert("Nhập đủ Target URL và Secret Token!");
+      await apiFetch("/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_url: url, secret_token: secret, min_threat_level: level }),
+      });
+      await loadWebhooks();
+      alert("Đã lưu Webhook!");
+    }
+
+    async function testWebhook() {
+      const url = document.getElementById("webhookUrlInput").value.trim();
+      const secret = document.getElementById("webhookSecretInput").value.trim();
+      const level = document.getElementById("webhookLevelInput").value;
+      if (!url || !secret) return alert("Nhập Target URL và Secret Token để test!");
+      const res = await apiFetch("/webhooks/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_url: url, secret_token: secret, min_threat_level: level }),
+      });
+      alert(res.delivered ? "Đã gửi test webhook thành công!" : "Gửi webhook thất bại.");
+    }
+
+    async function deleteWebhook(id) {
+      await apiFetch(`/webhooks/${id}`, { method: "DELETE" });
+      await loadWebhooks();
+    }
+  </script>
+</body>
+</html>

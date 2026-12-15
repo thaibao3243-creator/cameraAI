@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0284c7" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <title>Smart-Cam Mobile App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-16 font-sans">
+  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-base font-bold text-sky-400">Smart-Cam Monitor</h1>
+      <p id="wsStatus" class="text-[11px] text-slate-400">Chưa kết nối</p>
+    </div>
+    <button onclick="openConnectPrompt()" class="px-3 py-1.5 bg-sky-600 rounded-lg text-xs font-semibold">API Key</button>
+  </header>
+
+  <main class="p-4 space-y-4 max-w-lg mx-auto">
+    <!-- Quick Key Box -->
+    <section id="keyBox" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="text-xs text-slate-300 font-semibold">Kết nối bằng API Key hoặc Google</div>
+      <div class="flex gap-2">
+        <input type="text" id="mobileKeyInput" placeholder="sc_live_..." class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm" />
+        <button onclick="connectMobile()" class="px-4 py-2 bg-emerald-600 rounded-lg text-xs font-semibold">Kết nối</button>
+      </div>
+      <button onclick="loginMobileWithGoogle()" class="w-full py-2.5 bg-white hover:bg-slate-200 text-slate-900 rounded-lg text-xs font-semibold flex items-center justify-center gap-2">
+        <span>G</span>
+        <span>Đăng nhập bằng Google</span>
+      </button>
+    </section>
+
+    <!-- Live Phone Camera -->
+    <section id="liveCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <select id="mobileCamSelect" class="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs max-w-[60%]"></select>
+        <button onclick="togglePhoneCamera()" id="phoneCamBtn" class="px-3 py-1.5 bg-indigo-600 rounded-lg text-xs font-semibold">Bật Cam điện thoại</button>
+      </div>
+      <div class="relative bg-black rounded-xl overflow-hidden aspect-video flex items-center justify-center">
+        <video id="phoneVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      </div>
+      <button onclick="scanPhoneFrame()" class="w-full py-2.5 bg-sky-600 hover:bg-sky-500 rounded-xl text-sm font-semibold">
+        Chụp 6 khung hình & Quét AI ngay
+      </button>
+      <div id="phoneScanStatus" class="text-xs text-slate-400 text-center"></div>
+    </section>
+
+    <!-- Real-time Alerts -->
+    <section id="alertsCard" class="hidden space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-300">Cảnh báo thời gian thực</h2>
+        <button onclick="loadMobileEvents()" class="text-xs text-sky-400">Làm mới</button>
+      </div>
+      <div id="mobileAlertsList" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <canvas id="mobileStitchCanvas" width="1280" height="480" class="hidden"></canvas>
+
+  <script>
+    const ORIGIN = window.location.origin.startsWith("http") ? window.location.origin : "http://localhost:8000";
+    const WS_ORIGIN = ORIGIN.replace(/^http/, "ws");
+    let apiKey = localStorage.getItem("smartcam_api_key") || "";
+    let ws = null;
+    let stream = null;
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const handled = await handleMobileGoogleCallback();
+      if (!handled && apiKey) {
+        document.getElementById("mobileKeyInput").value = apiKey;
+        connectMobile();
+      }
+    });
+
+    async function loginMobileWithGoogle() {
+      const cfg = await fetch(`${ORIGIN}/api/v1/portal/config`).then((r) => r.json());
+      const redirectTo = encodeURIComponent(`${ORIGIN}/app`);
+      window.location.href = `${cfg.supabase_url}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+    }
+
+    async function handleMobileGoogleCallback() {
+      const hash = window.location.hash;
+      if (!hash || !hash.includes("access_token=")) return false;
+      const sbToken = new URLSearchParams(hash.substring(1)).get("access_token");
+      if (!sbToken) return false;
+      history.replaceState(null, "", window.location.pathname);
+
+      const res = await fetch(`${ORIGIN}/api/v1/portal/google-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ supabase_access_token: sbToken }),
+      });
+      if (!res.ok) {
+        alert("Đăng nhập Google thất bại!");
+        return false;
+      }
+      const data = await res.json();
+      localStorage.setItem("smartcam_portal_token", data.access_token);
+      let keyToUse = data.initial_api_key;
+      if (!keyToUse) {
+        const keyRes = await fetch(`${ORIGIN}/api/v1/portal/keys`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${data.access_token}` },
+        }).then((r) => r.json());
+        keyToUse = keyRes.api_key;
+      }
+      document.getElementById("mobileKeyInput").value = keyToUse;
+      await connectMobile();
+      return true;
+    }
+
+    function openConnectPrompt() {
+      document.getElementById("keyBox").classList.toggle("hidden");
+    }
+
+    async function connectMobile() {
+      apiKey = document.getElementById("mobileKeyInput").value.trim();
+      if (!apiKey) return alert("Nhập API Key!");
+      localStorage.setItem("smartcam_api_key", apiKey);
+
+      const res = await fetch(`${ORIGIN}/api/v1/auth/verify`, { headers: { "X-API-Key": apiKey } });
+      if (!res.ok) return alert("API Key không hợp lệ!");
+
+      document.getElementById("keyBox").classList.add("hidden");
+      document.getElementById("liveCard").classList.remove("hidden");
+      document.getElementById("alertsCard").classList.remove("hidden");
+
+      await Promise.all([loadMobileCameras(), loadMobileEvents()]);
+      connectWebSocket();
+    }
+
+    function connectWebSocket() {
+      if (ws) ws.close();
+      ws = new WebSocket(`${WS_ORIGIN}/api/v1/ws/alerts?api_key=${encodeURIComponent(apiKey)}`);
+      ws.onopen = () => {
+        document.getElementById("wsStatus").textContent = "● Đang nhận cảnh báo real-time";
+        document.getElementById("wsStatus").className = "text-[11px] text-emerald-400";
+      };
+      ws.onclose = () => {
+        document.getElementById("wsStatus").textContent = "○ Mất kết nối real-time";
+        document.getElementById("wsStatus").className = "text-[11px] text-amber-400";
+      };
+      ws.onmessage = (evt) => {
+        const alertData = JSON.parse(evt.data);
+        prependAlertCard({
+          threat_level: alertData.alert?.threat_level || "HIGH",
+          action_summary: alertData.alert?.summary || "Phát hiện xâm nhập",
+          created_at: alertData.timestamp,
+          grid_image_url: alertData.evidence_image_url?.replace(ORIGIN, "") || "",
+          confidence: alertData.alert?.confidence || 0.9,
+        });
+      };
+    }
+
+    async function loadMobileCameras() {
+      const res = await fetch(`${ORIGIN}/api/v1/cameras`, { headers: { "X-API-Key": apiKey } });
+      const cams = await res.json();
+      const sel = document.getElementById("mobileCamSelect");
+      sel.innerHTML = '<option value="">-- Chọn Camera --</option>';
+      cams.forEach((c) => {
+        const o = document.createElement("option");
+        o.value = c.id;
+        o.textContent = c.name;
+        sel.appendChild(o);
+      });
+      if (cams.length > 0) sel.value = cams[0].id;
+    }
+
+    async function loadMobileEvents() {
+      const res = await fetch(`${ORIGIN}/api/v1/events`, { headers: { "X-API-Key": apiKey } });
+      const events = await res.json();
+      const list = document.getElementById("mobileAlertsList");
+      list.innerHTML = "";
+      events.forEach(prependAlertCard);
+    }
+
+    function prependAlertCard(ev) {
+      const list = document.getElementById("mobileAlertsList");
+      const badge = ev.threat_level === "HIGH" ? "bg-rose-600" : ev.threat_level === "MEDIUM" ? "bg-amber-500 text-black" : "bg-sky-600";
+      const card = document.createElement("div");
+      card.className = "bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2";
+      card.innerHTML = `
+        <div class="flex items-center justify-between text-xs">
+          <span class="px-2 py-0.5 rounded font-bold ${badge}">${ev.threat_level}</span>
+          <span class="text-slate-400">${new Date(ev.created_at).toLocaleString("vi-VN")}</span>
+        </div>
+        ${ev.grid_image_url ? `<img src="${ORIGIN}${ev.grid_image_url}" class="w-full rounded-lg" />` : ""}
+        <p class="text-xs text-slate-200">${ev.action_summary || ""}</p>
+      `;
+      list.prepend(card);
+    }
+
+    async function togglePhoneCamera() {
+      const video = document.getElementById("phoneVideo");
+      const btn = document.getElementById("phoneCamBtn");
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+        video.srcObject = null;
+        btn.textContent = "Bật Cam điện thoại";
+        return;
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = stream;
+      btn.textContent = "Tắt Cam";
+    }
+
+    async function scanPhoneFrame() {
+      const video = document.getElementById("phoneVideo");
+      if (!video.videoWidth) return alert("Hãy bật Cam điện thoại trước!");
+      const status = document.getElementById("phoneScanStatus");
+      const canvas = document.getElementById("mobileStitchCanvas");
+      const ctx = canvas.getContext("2d");
+
+      for (let i = 0; i < 6; i++) {
+        status.textContent = `Đang chụp khung hình [${i + 1}/6]...`;
+        ctx.drawImage(video, (i % 3) * 426, Math.floor(i / 3) * 240, 426, 240);
+        if (i < 5) await new Promise((r) => setTimeout(r, 600));
+      }
+      status.textContent = "Đang gửi phân tích AI...";
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+      const form = new FormData();
+      form.append("image", blob, "mobile_grid.jpg");
+      const camId = document.getElementById("mobileCamSelect").value;
+      if (camId) form.append("camera_id", camId);
+
+      const res = await fetch(`${ORIGIN}/api/v1/analyze/grid`, {
+        method: "POST",
+        headers: { "X-API-Key": apiKey },
+        body: form,
+      });
+      const data = await res.json();
+      status.textContent = `Kết quả: ${data.threat_level} (${Math.round((data.confidence || 0) * 100)}%)`;
+      await loadMobileEvents();
+    }
+  </script>
+</body>
+</html>
